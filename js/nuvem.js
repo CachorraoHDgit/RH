@@ -163,7 +163,6 @@ async function atualizarPontoAgora(botao) {
   botao.disabled = true;
   botao.textContent = 'Buscando no Ponto System…';
   const antes = DB.pontoImportado;
-  const semAntes = pessoasSemVinculo().length;
   try {
     const { status, j } = await pedirNuvem('atualizar-ponto', {});
     if (status !== 202 && status !== 200) throw new Error(j.erro || status);
@@ -173,15 +172,12 @@ async function atualizarPontoAgora(botao) {
       await puxarPonto();
       if (DB.pontoImportado !== antes || j.recente) break;
     }
-    const novos = pessoasSemVinculo().length - semAntes;
-    const comLoja = pessoasSemVinculo().filter(lojaDaPessoa).length;
-    const semLoja = novosSemLoja().map(p => nomeProprio(p.nome));
+    const lista = pessoasParaCadastrar();
     render();
-    alert(DB.pontoImportado === antes && !j.recente ? 'O Ponto System está demorando. Tente de novo em alguns minutos.'
-      : !comLoja && !semLoja.length ? 'Ponto atualizado. Nenhum funcionário novo no Ponto System.'
-      : (novos > 0 ? `${novos} funcionário(s) novo(s) do Ponto System.` : 'Ponto atualizado. Ainda tem gente do Ponto System para cadastrar.') +
-        (comLoja ? `\n\n${comLoja} já com loja: clique em "Cadastrar todos" no aviso de Funcionários.` : '') +
-        (semLoja.length ? `\n\nAinda sem loja (não bateram ponto em nenhuma loja): ${semLoja.join(', ')}.\nClique no nome no aviso de Funcionários e escolha a loja.` : ''));
+    if (DB.pontoImportado === antes && !j.recente) alert('O Ponto System está demorando. Tente de novo em alguns minutos.');
+    else if (!lista.length) alert('Ponto atualizado. Nenhum funcionário novo no Ponto System.');
+    // Tem gente para cadastrar: abre direto a escolha (quem já está no cadastro, quem é novo)
+    else formCadastrarDoPonto(lista);
   } catch (e) {
     alert('Não deu para buscar no Ponto System agora: ' + e.message);
   } finally {

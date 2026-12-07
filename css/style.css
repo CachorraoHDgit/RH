@@ -384,6 +384,15 @@ button.chip:hover { border-color: var(--red-primary); color: var(--red-primary);
 .erros { color: var(--red-primary); font-weight: 600; font-size: 14px; }
 .avisos-form { color: var(--amber); font-size: 14px; }
 
+/* Cadastrar do Ponto System: uma linha por pessoa (quem é, o que fazer, nome/loja) */
+.pc-linha { padding: 12px 0; border-top: 1px solid var(--border-color); }
+.pc-pessoa { margin-bottom: 8px; }
+.pc-pessoa strong { display: block; font-size: 14.5px; }
+.pc-pessoa small { display: block; color: var(--text-muted); font-size: 12.5px; }
+.pc-pessoa .pc-sugestao { color: var(--amber); }
+.pc-linha .campo { margin-bottom: 8px; }
+.pc-linha [hidden] { display: none; }
+
 .so-imprime { display: none; }
 
 /* ---------- Ponto ---------- */

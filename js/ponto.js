@@ -288,16 +288,68 @@ function nomeProprio(nome) {
     .replace(/ (Da|De|Do|Das|Dos|E) /g, m => m.toLowerCase());
 }
 
-// Cadastra de uma vez quem está no ponto e tem loja conhecida; as batidas deles entram em seguida
-function cadastrarDoPonto() {
-  const novos = pessoasSemVinculo().filter(lojaDaPessoa).map(p => funcionarioDoPonto(p));
+// Quem do Ponto System pode ser cadastrado agora: já tem loja conhecida ou acabou de ser contratado
+function pessoasParaCadastrar() {
+  const novos = new Set(DB.pontoNovos || []);
+  return pessoasSemVinculo().filter(p => lojaDaPessoa(p) || novos.has(p.codigo));
+}
+
+// Cadastrados à mão, ainda sem vínculo com o ponto (podem ser a mesma pessoa que apareceu no ponto)
+function cadastradosSemPonto() {
+  return DB.funcionarios.filter(f => !f.codigoPonto && f.situacao !== 'Desligado')
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+// Partes do nome que contam na comparação ("Ana Paula de Souza" → ana, paula, souza)
+const partesNome = nome => semAcento(nome).split(/\s+/).filter(x => x && !PARTICULAS.includes(x));
+
+// Cadastrado sem vínculo que parece ser esta pessoa do ponto: mesmo primeiro nome e, se o cadastro
+// tiver mais nomes, todos aparecendo no nome do ponto (apelido de uma palavra, como "Ellen", também vale).
+// Na dúvida entre vários, fica o da mesma loja; se ainda assim empatar, não sugere ninguém.
+function parecidoNoCadastro(p, candidatos = cadastradosSemPonto()) {
+  const doPonto = partesNome(p.nome);
+  const achados = candidatos.filter(f => {
+    const cad = partesNome(f.nome);
+    return cad.length && cad[0] === doPonto[0] && cad.every(x => doPonto.includes(x));
+  });
+  if (achados.length <= 1) return achados[0];
+  const mesmaLoja = achados.filter(f => f.loja === lojaDaPessoa(p));
+  return mesmaLoja.length === 1 ? mesmaLoja[0] : undefined;
+}
+
+// Liga quem já estava no cadastro à pessoa do ponto, completando o que estiver em branco
+function vincularAoPonto(f, p) {
+  f.codigoPonto = p.codigo;
+  const doPonto = funcionarioDoPonto(p, f.loja);
+  ['cargo', 'turno', 'entrada', 'horaSaida'].forEach(k => { if (!f[k]) f[k] = doPonto[k]; });
+  if (!f.funcoes || !f.funcoes.length) f.funcoes = funcoesDoCargo(f.cargo);
+}
+
+// Cadastra conforme a escolha de cada pessoa do ponto:
+// escolhas = [{ codigo, acao: 'novo' | 'depois' | id do funcionário que é a mesma pessoa, loja,
+//   nome: 'ponto' | 'cadastro' (ao ligar, qual nome fica no cadastro) }]
+// Retorna { novos, vinculados }
+function cadastrarDoPonto(escolhas) {
+  const porCodigo = new Map((DB.pontoPessoas || []).map(p => [p.codigo, p]));
+  const novos = [];
+  let vinculados = 0;
+  escolhas.forEach(({ codigo, acao, loja, nome }) => {
+    const p = porCodigo.get(codigo);
+    if (!p || acao === 'depois') return;
+    if (acao === 'novo') { novos.push(funcionarioDoPonto(p, loja)); return; }
+    const f = DB.funcionarios.find(x => x.id === acao && !x.codigoPonto);
+    if (!f) return;
+    vincularAoPonto(f, p);
+    if (nome === 'ponto') f.nome = nomeProprio(p.nome);
+    vinculados++;
+  });
   DB.funcionarios.push(...novos);
   // Quem foi excluído e cadastrado de novo recebe a ficha inteira outra vez (folgas, domingos, férias)
   if (DB.fichasAplicadas) novos.forEach(f => { delete DB.fichasAplicadas[f.codigoPonto]; });
   aplicarAjustesPonto();
   if (ultimoPonto) importarPonto(ultimoPonto);
   salvar();
-  return novos.length;
+  return { novos: novos.length, vinculados };
 }
 
 // Junta ao cadastro o que veio da ficha do RH (p.rh: loja, sexo, admissão, cargo, funções, folgas).
@@ -392,8 +444,3 @@ function pessoasSemVinculo() {
   return (DB.pontoPessoas || []).filter(p => !(p.desligado && p.desligado <= hoje()) && !acharFuncionario(p.codigo, p.nome));
 }
 
-// Contratados agora no Ponto System que ainda não bateram em nenhum relógio: o site não sabe a loja,
-// então não entram no "Cadastrar todos" e são cadastrados um por um, escolhendo a loja
-function novosSemLoja() {
-  return pessoasSemVinculo().filter(p => !lojaDaPessoa(p) && (DB.pontoNovos || []).includes(p.codigo));
-}

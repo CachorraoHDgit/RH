@@ -164,16 +164,80 @@ function telaFuncionarios() {
 
 // Quem está no Ponto System e ainda não está no cadastro do RH
 function avisoPonto() {
-  const sem = pessoasSemVinculo();
-  const n = sem.filter(lojaDaPessoa).length;
-  const semLoja = novosSemLoja();
-  if (!n && !semLoja.length) return '';
+  const lista = pessoasParaCadastrar();
+  if (!lista.length) return '';
+  const nomes = lista.slice(0, 6).map(p => nomeCurto(nomeProprio(p.nome))).join(', ') + (lista.length > 6 ? '…' : '');
   return `<div class="avisos"><ul>
-    ${n ? `<li class="av-aviso">${n} funcionário(s) do Ponto System ainda não estão no cadastro.
-      <button class="btn btn-principal btn-mini" data-acao="cadastrar-todos-ponto">Cadastrar todos</button></li>` : ''}
-    ${semLoja.length ? `<li class="av-aviso">Novos no Ponto System, ainda sem loja (clique no nome e escolha a loja):
-      ${semLoja.map(p => `<button class="btn btn-claro btn-mini" data-acao="cadastrar-do-ponto" data-id="${esc(p.codigo)}">${esc(nomeProprio(p.nome))}</button>`).join(' ')}</li>` : ''}
+    <li class="av-aviso">${lista.length} pessoa(s) do Ponto System ainda não estão no cadastro: ${esc(nomes)}.
+      <button class="btn btn-principal btn-mini" data-acao="cadastrar-todos-ponto">Revisar e cadastrar</button></li>
   </ul></div>`;
+}
+
+// Escolha, para cada pessoa do ponto, se ela é alguém já cadastrado à mão, se entra como nova ou fica para depois.
+// Evita duplicar quem foi cadastrado antes de aparecer no Ponto System (com apelido ou nome curto).
+function formCadastrarDoPonto(lista) {
+  if (!lista.length) { alert('Ninguém do Ponto System para cadastrar agora.'); return; }
+  const candidatos = cadastradosSemPonto();
+  const sugeridos = new Set();
+  const linhas = lista.map((p, i) => {
+    const sugestao = parecidoNoCadastro(p, candidatos.filter(f => !sugeridos.has(f.id)));
+    if (sugestao) sugeridos.add(sugestao.id);
+    const loja = lojaDaPessoa(p);
+    const opcoes = [
+      `<option value="novo"${sugestao ? '' : ' selected'}>Cadastrar como novo</option>`,
+      candidatos.length ? `<optgroup label="É a mesma pessoa que (já cadastrada):">${candidatos.map(f =>
+        `<option value="${esc(f.id)}"${sugestao && sugestao.id === f.id ? ' selected' : ''}>${esc(f.nome)} · ${esc(f.loja)}</option>`).join('')}</optgroup>` : '',
+      '<option value="depois">Deixar para depois</option>',
+    ].join('');
+    return `<div class="pc-linha" data-i="${i}">
+      <input type="hidden" name="codigo-${i}" value="${esc(p.codigo)}">
+      <div class="pc-pessoa"><strong>${esc(nomeProprio(p.nome))}</strong>
+        <small>${esc([nomeProprio(p.cargo || ''), p.local ? 'bate em ' + p.local.replace(/\s+\d+$/, '') : 'ainda não bateu ponto'].filter(Boolean).join(' · '))}</small>
+        ${sugestao ? `<small class="pc-sugestao">Parece ser <b>${esc(sugestao.nome)}</b>, já cadastrada sem vínculo com o ponto.</small>` : ''}</div>
+      <label class="campo"><span>O que fazer</span><select name="acao-${i}" data-pc-acao>${opcoes}</select></label>
+      <label class="campo pc-nome"><span>Nome que fica no cadastro</span><select name="nome-${i}" data-nome-ponto="${esc(nomeProprio(p.nome))}"></select></label>
+      <label class="campo pc-loja"><span>Loja</span><select name="loja-${i}">
+        <option value="">Escolha...</option>${LOJAS.map(l => `<option${l === loja ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+    </div>`;
+  }).join('');
+  const corpo = `<p class="nota">Se a pessoa já foi cadastrada à mão (com apelido ou nome curto), escolha o nome dela: o cadastro é ligado ao ponto,
+    sem duplicar. Quem entra como novo vem com nome, cargo e horário do ponto; depois complete sexo e folga.</p>${linhas}`;
+
+  abrirModal(lista.length === 1 ? 'Cadastrar do Ponto System' : `Cadastrar do Ponto System · ${lista.length} pessoas`, corpo, dados => {
+    const escolhas = lista.map((_, i) => ({ codigo: dados.get(`codigo-${i}`), acao: dados.get(`acao-${i}`), loja: dados.get(`loja-${i}`), nome: dados.get(`nome-${i}`) }));
+    const semLoja = escolhas.filter(e => e.acao === 'novo' && !e.loja);
+    if (semLoja.length) { alert('Escolha a loja de quem vai entrar como novo.'); return false; }
+    const ligados = escolhas.filter(e => e.acao !== 'novo' && e.acao !== 'depois').map(e => e.acao);
+    if (new Set(ligados).size !== ligados.length) { alert('O mesmo funcionário foi escolhido para duas pessoas do ponto. Confira.'); return false; }
+    const r = cadastrarDoPonto(escolhas);
+    UI.tela = 'funcionarios';
+    UI.filtroLoja = '';
+    // Uma pessoa só, cadastrada como nova: abre a ficha dela para completar sexo e folga
+    if (lista.length === 1 && escolhas[0].acao === 'novo') {
+      const f = DB.funcionarios.find(x => x.codigoPonto === escolhas[0].codigo);
+      if (f) setTimeout(() => formFuncionario(f), 0);
+      return;
+    }
+    if (r.novos || r.vinculados) setTimeout(() => alert([r.novos && `${r.novos} cadastrado(s) como novo(s).`,
+      r.vinculados && `${r.vinculados} ligado(s) a quem já estava no cadastro.`].filter(Boolean).join('\n')), 0);
+  }, form => {
+    // Loja só importa para quem entra como novo
+    // Ao ligar a alguém já cadastrado: escolhe qual nome fica (vem marcado o mais completo)
+    const ajustar = sel => {
+      const linha = sel.closest('.pc-linha');
+      linha.querySelector('.pc-loja').hidden = sel.value !== 'novo';
+      const f = DB.funcionarios.find(x => x.id === sel.value);
+      const campoNome = linha.querySelector('.pc-nome'), selNome = campoNome.querySelector('select');
+      campoNome.hidden = !f;
+      if (!f) { selNome.innerHTML = ''; return; }
+      const doPonto = selNome.dataset.nomePonto;
+      if (semAcento(f.nome) === semAcento(doPonto)) { campoNome.hidden = true; selNome.innerHTML = '<option value="cadastro"></option>'; return; }
+      const pontoMaisCompleto = partesNome(doPonto).length >= partesNome(f.nome).length;
+      selNome.innerHTML = `<option value="ponto"${pontoMaisCompleto ? ' selected' : ''}>${esc(doPonto)} (do Ponto System)</option>
+        <option value="cadastro"${pontoMaisCompleto ? '' : ' selected'}>${esc(f.nome)} (como está no cadastro)</option>`;
+    };
+    form.querySelectorAll('[data-pc-acao]').forEach(sel => { ajustar(sel); sel.addEventListener('change', () => ajustar(sel)); });
+  }, 'Salvar');
 }
 
 // Cargo da carteira, agrupado por setor
@@ -1159,18 +1223,8 @@ Só preenche os meses que ainda estão vazios; o que já foi montado não muda.`
   },
   'escala-modo': id => { UI.escalaModo = id; },
   'ponto-modo': id => { UI.pontoModo = id; },
-  'cadastrar-todos-ponto': () => {
-    const n = pessoasSemVinculo().filter(lojaDaPessoa).length;
-    if (!confirm(`Cadastrar ${n} funcionário(s) do Ponto System?\n\nNome, loja, cargo, turno e horários já vêm do ponto. Depois complete sexo e folga de cada um.`)) return;
-    cadastrarDoPonto();
-    UI.tela = 'funcionarios';
-    UI.filtroLoja = '';
-  },
-  'cadastrar-do-ponto': id => {
-    const p = DB.pontoPessoas.find(x => x.codigo === id);
-    const { id: _, ...inicial } = funcionarioDoPonto(p, lojaDaPessoa(p) || UI.loja);
-    formFuncionario(null, inicial);
-  },
+  'cadastrar-todos-ponto': () => formCadastrarDoPonto(pessoasParaCadastrar()),
+  'cadastrar-do-ponto': id => formCadastrarDoPonto(DB.pontoPessoas.filter(x => x.codigo === id)),
   'nova-ferias': id => formFerias(null, id),
   'editar-ferias': id => formFerias(DB.ferias.find(r => r.id === id)),
   'novo-feriado': () => formFeriado(),
@@ -1181,7 +1235,7 @@ Só preenche os meses que ainda estão vazios; o que já foi montado não muda.`
   'fechar-modal': () => fecharModal(),
 };
 // Ações que só mexem dentro do modal não redesenham a tela
-const SEM_RENDER = new Set(['novo-func', 'editar-func', 'cadastrar-do-ponto', 'desligar', 'novo-freela', 'nova-ferias', 'editar-ferias',
+const SEM_RENDER = new Set(['novo-func', 'editar-func', 'cadastrar-do-ponto', 'cadastrar-todos-ponto', 'desligar', 'novo-freela', 'nova-ferias', 'editar-ferias',
   'novo-feriado', 'editar-feriado', 'exportar', 'modelo-csv', 'imprimir', 'imprimir-loja', 'fechar-modal', 'menu', 'tema']);
 
 document.addEventListener('click', e => {
