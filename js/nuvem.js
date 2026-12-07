@@ -174,11 +174,14 @@ async function atualizarPontoAgora(botao) {
       if (DB.pontoImportado !== antes || j.recente) break;
     }
     const novos = pessoasSemVinculo().length - semAntes;
+    const comLoja = pessoasSemVinculo().filter(lojaDaPessoa).length;
+    const semLoja = novosSemLoja().map(p => nomeProprio(p.nome));
     render();
     alert(DB.pontoImportado === antes && !j.recente ? 'O Ponto System está demorando. Tente de novo em alguns minutos.'
-      : novos > 0 ? `${novos} funcionário(s) novo(s) do Ponto System. Cadastre pelo aviso no topo de Funcionários.`
-      : pessoasSemVinculo().filter(lojaDaPessoa).length ? 'Ponto atualizado. Ainda tem gente do Ponto System para cadastrar: veja o aviso em Funcionários.'
-      : 'Ponto atualizado. Nenhum funcionário novo no Ponto System.');
+      : !comLoja && !semLoja.length ? 'Ponto atualizado. Nenhum funcionário novo no Ponto System.'
+      : (novos > 0 ? `${novos} funcionário(s) novo(s) do Ponto System.` : 'Ponto atualizado. Ainda tem gente do Ponto System para cadastrar.') +
+        (comLoja ? `\n\n${comLoja} já com loja: clique em "Cadastrar todos" no aviso de Funcionários.` : '') +
+        (semLoja.length ? `\n\nAinda sem loja (não bateram ponto em nenhuma loja): ${semLoja.join(', ')}.\nClique no nome no aviso de Funcionários e escolha a loja.` : ''));
   } catch (e) {
     alert('Não deu para buscar no Ponto System agora: ' + e.message);
   } finally {

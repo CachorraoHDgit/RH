@@ -166,14 +166,13 @@ function telaFuncionarios() {
 function avisoPonto() {
   const sem = pessoasSemVinculo();
   const n = sem.filter(lojaDaPessoa).length;
-  // Novos no ponto que ainda não bateram em nenhum relógio: o site não sabe a loja, cadastra um por um
-  const novosSemLoja = sem.filter(p => !lojaDaPessoa(p) && (DB.pontoNovos || []).includes(p.codigo));
-  if (!n && !novosSemLoja.length) return '';
+  const semLoja = novosSemLoja();
+  if (!n && !semLoja.length) return '';
   return `<div class="avisos"><ul>
     ${n ? `<li class="av-aviso">${n} funcionário(s) do Ponto System ainda não estão no cadastro.
       <button class="btn btn-principal btn-mini" data-acao="cadastrar-todos-ponto">Cadastrar todos</button></li>` : ''}
-    ${novosSemLoja.length ? `<li class="av-aviso">Novos no Ponto System, ainda sem loja (escolha a loja ao cadastrar):
-      ${novosSemLoja.map(p => `<button class="btn btn-claro btn-mini" data-acao="cadastrar-do-ponto" data-id="${esc(p.codigo)}">${esc(nomeProprio(p.nome))}</button>`).join(' ')}</li>` : ''}
+    ${semLoja.length ? `<li class="av-aviso">Novos no Ponto System, ainda sem loja (clique no nome e escolha a loja):
+      ${semLoja.map(p => `<button class="btn btn-claro btn-mini" data-acao="cadastrar-do-ponto" data-id="${esc(p.codigo)}">${esc(nomeProprio(p.nome))}</button>`).join(' ')}</li>` : ''}
   </ul></div>`;
 }
 

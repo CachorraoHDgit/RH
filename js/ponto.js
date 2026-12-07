@@ -391,3 +391,9 @@ function folgasDeDomingo(f, datas) {
 function pessoasSemVinculo() {
   return (DB.pontoPessoas || []).filter(p => !(p.desligado && p.desligado <= hoje()) && !acharFuncionario(p.codigo, p.nome));
 }
+
+// Contratados agora no Ponto System que ainda não bateram em nenhum relógio: o site não sabe a loja,
+// então não entram no "Cadastrar todos" e são cadastrados um por um, escolhendo a loja
+function novosSemLoja() {
+  return pessoasSemVinculo().filter(p => !lojaDaPessoa(p) && (DB.pontoNovos || []).includes(p.codigo));
+}
