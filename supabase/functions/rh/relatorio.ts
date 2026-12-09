@@ -89,7 +89,7 @@ async function calcularSemana(db: any, inicio: string): Promise<Semana> {
 
   const lojas = LOJAS.map(loja => {
     const gente: Pessoa[] = funcs.filter(f => f.loja === loja && dias[f.id]).map(f => {
-      const r: Pessoa = { nome: f.nome, loja, extra: 0, antes: 0, depois: 0, atrasos: [], semEntrada: 0 };
+      const r: Pessoa = { nome: String(f.nomeSocial || "").trim() || f.nome, loja, extra: 0, antes: 0, depois: 0, atrasos: [], semEntrada: 0 };
       Object.entries(dias[f.id]).forEach(([data, { b, pre }]) => {
         if (!b.length) return;
         const d = resultadoDia(f, ordem(b), ordem(pre), cfg);

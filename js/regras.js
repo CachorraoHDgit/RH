@@ -12,6 +12,9 @@ function ativoEm(f, data) {
 
 // "Maria Eduarda dos Santos" → "Maria Eduarda"; "Iara da Silva e Silva" → "Iara Silva"
 const PARTICULAS = ['da', 'de', 'do', 'das', 'dos', 'e'];
+// Nome que aparece no sistema: o nome social, quando tiver; senão o da carteira
+const nomeDe = f => String((f && f.nomeSocial) || '').trim() || (f && f.nome) || '';
+
 function nomeCurto(nome) {
   const partes = String(nome || '').trim().split(/\s+/);
   const segundo = partes.slice(1).find(p => !PARTICULAS.includes(p.toLowerCase()));
@@ -78,7 +81,7 @@ function equipeDaLoja(loja, mes) {
   const dias = diasDoMes(mes);
   return DB.funcionarios
     .filter(f => f.loja === loja && dias.some(d => ativoEm(f, d)))
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    .sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), 'pt-BR'));
 }
 
 // Quem entra na escala: tem pelo menos uma função da equipe mínima
@@ -159,7 +162,7 @@ function escalaDia(loja, data) {
     if (f.loja !== loja || !entraNaEscala(f)) continue;
     const st = statusDia(f, data);
     if (!st) continue;
-    if (st.trabalha) trabalham.push({ f, nome: f.nome, funcoes: f.funcoes, substituto: st.substituto, free: st.free });
+    if (st.trabalha) trabalham.push({ f, nome: nomeDe(f), funcoes: f.funcoes, substituto: st.substituto, free: st.free });
     // Licença/afastamento não é folga do dia: aparece à parte, uma vez só
     else if (st.motivo === 'afastamento') afastados.push(f);
     else folgam.push({ f, motivo: st.motivo });
@@ -190,7 +193,7 @@ function escalaDia(loja, data) {
     (p.funcao === 'salão' ? r.salao : r.cozinha).push(p);
   });
   const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
-  r.cozinha.sort(porNome); r.salao.sort(porNome); folgam.sort((a, b) => a.f.nome.localeCompare(b.f.nome, 'pt-BR'));
+  r.cozinha.sort(porNome); r.salao.sort(porNome); folgam.sort((a, b) => nomeDe(a.f).localeCompare(nomeDe(b.f), 'pt-BR'));
 
   if (!cfg.definida) return r;
   const daCozinha = vagas.filter(v => v.funcao !== 'salão');
@@ -238,7 +241,7 @@ function validarFolgas(loja, mes) {
   const quadro = DB.domingos[loja] || {};
 
   equipe.forEach(f => {
-    if (!f.folgas.length) add('erro', `${f.nome}: sem folga fixa cadastrada.`);
+    if (!f.folgas.length) add('erro', `${nomeDe(f)}: sem folga fixa cadastrada.`);
   });
   // Regras de domingo valem para quem entra na escala e não tem folga fixa no domingo
   const doDomingo = equipe.filter(f => noRodizio(f, mes) && !f.folgas.includes('dom'));
@@ -255,24 +258,24 @@ function validarFolgas(loja, mes) {
         const a = situacaoDomingo(f, seq[i - 1]);
         const b = situacaoDomingo(f, seq[i]);
         if (a === 'trabalha' && b === 'trabalha') {
-          add('erro', `${f.nome}: trabalha 2 domingos seguidos (${brCurta(seq[i - 1])} e ${brCurta(seq[i])}).`);
+          add('erro', `${nomeDe(f)}: trabalha 2 domingos seguidos (${brCurta(seq[i - 1])} e ${brCurta(seq[i])}).`);
         } else if (a === 'folga' && b === 'folga') {
-          add('aviso', `${f.nome}: folga 2 domingos seguidos (${brCurta(seq[i - 1])} e ${brCurta(seq[i])}) — deveria alternar.`);
+          add('aviso', `${nomeDe(f)}: folga 2 domingos seguidos (${brCurta(seq[i - 1])} e ${brCurta(seq[i])}) — deveria alternar.`);
         }
       }
     } else {
       const sits = domingos.map(d => situacaoDomingo(f, d));
       if (sits.includes('fora') || sits.includes(null)) return;
       const folgas = sits.filter(s => s === 'folga').length;
-      if (folgas === 0) add('erro', `${f.nome}: nenhum domingo de folga no mês.`);
-      if (folgas > 1) add('aviso', `${f.nome}: ${folgas} domingos de folga no mês (o normal é 1).`);
+      if (folgas === 0) add('erro', `${nomeDe(f)}: nenhum domingo de folga no mês.`);
+      if (folgas > 1) add('aviso', `${nomeDe(f)}: ${folgas} domingos de folga no mês (o normal é 1).`);
     }
   });
 
   domingos.forEach(d => {
     const homens = doDomingo.filter(f => f.sexo === 'H' && situacaoDomingo(f, d) === 'folga');
     if (homens.length > 1) {
-      add('aviso', `Domingo ${brCurta(d)}: ${homens.length} homens de folga (${homens.map(f => f.nome).join(', ')}) — evitar.`);
+      add('aviso', `Domingo ${brCurta(d)}: ${homens.length} homens de folga (${homens.map(nomeDe).join(', ')}) — evitar.`);
     }
   });
 

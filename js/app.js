@@ -109,14 +109,14 @@ function telaFuncionarios() {
       if (UI.filtroSituacao === 'atuais') return s !== 'Desligado';
       return !UI.filtroSituacao || s === UI.filtroSituacao;
     })
-    .filter(f => !busca || f.nome.toLowerCase().includes(busca))
-    .sort((a, b) => LOJAS.indexOf(a.loja) - LOJAS.indexOf(b.loja) || a.nome.localeCompare(b.nome, 'pt-BR'));
+    .filter(f => !busca || (f.nome + ' ' + (f.nomeSocial || '')).toLowerCase().includes(busca))
+    .sort((a, b) => LOJAS.indexOf(a.loja) - LOJAS.indexOf(b.loja) || nomeDe(a).localeCompare(nomeDe(b), 'pt-BR'));
 
   const linhas = lista.map(f => {
     const s = situacaoAtual(f);
     const tipoSit = { Ativo: 'ok', Férias: 'aviso', Afastado: 'cinza', 'Aviso prévio': 'aviso', Desligado: 'erro' }[s];
     return `<tr>
-      <td data-label="Nome"><strong>${esc(f.nome)}</strong>${f.obs ? `<br><small>${esc(f.obs)}</small>` : ''}</td>
+      <td data-label="Nome"><strong>${esc(nomeDe(f))}</strong>${f.obs ? `<br><small>${esc(f.obs)}</small>` : ''}</td>
       <td data-label="Loja">${esc(f.loja)}</td>
       <td data-label="Cargo">${esc(f.cargo) || etiqueta('Definir', 'cinza')}</td>
       <td data-label="Funções">${f.funcoes.length ? f.funcoes.map(esc).join(', ') : '—'}</td>
@@ -186,7 +186,7 @@ function formCadastrarDoPonto(lista) {
     const opcoes = [
       `<option value="novo"${sugestao ? '' : ' selected'}>Cadastrar como novo</option>`,
       candidatos.length ? `<optgroup label="É a mesma pessoa que (já cadastrada):">${candidatos.map(f =>
-        `<option value="${esc(f.id)}"${sugestao && sugestao.id === f.id ? ' selected' : ''}>${esc(f.nome)} · ${esc(f.loja)}</option>`).join('')}</optgroup>` : '',
+        `<option value="${esc(f.id)}"${sugestao && sugestao.id === f.id ? ' selected' : ''}>${esc(nomeDe(f))} · ${esc(f.loja)}</option>`).join('')}</optgroup>` : '',
       '<option value="depois">Deixar para depois</option>',
     ].join('');
     return `<div class="pc-linha" data-i="${i}">
@@ -262,8 +262,9 @@ function formFuncionario(f, inicial) {
   f = f || { nome: '', loja: UI.filtroLoja || UI.loja, cargo: '', sexo: '', funcoes: [], turno: '', entrada: '', horaSaida: '', codigoPonto: '', folgas: [],
     inicio: '', situacao: 'Ativo', saida: '', alternaDomingos: false, obs: '', ...inicial };
   let funcoes = [...f.funcoes];
-  abrirModal(novo ? 'Novo funcionário' : `Editar ${f.nome}`, `
+  abrirModal(novo ? 'Novo funcionário' : `Editar ${nomeDe(f)}`, `
     <label class="campo campo-largo"><span>Nome *</span><input name="nome" required value="${esc(f.nome)}" autocomplete="off"></label>
+    <label class="campo campo-largo"><span>Nome social <small>(se tiver, é o nome que aparece no sistema)</small></span><input name="nomeSocial" value="${esc(f.nomeSocial || '')}" autocomplete="off"></label>
     <div class="grade-2">
       <label class="campo"><span>Loja *</span><select name="loja" required>${opcoes(LOJAS, f.loja)}</select></label>
       <label class="campo"><span>Cargo na carteira *</span><select name="cargo" required>${opcoesCargo(f.cargo)}</select></label>
@@ -321,6 +322,7 @@ function formFuncionario(f, inicial) {
     }
     const reg = {
       nome: dados.get('nome').trim(),
+      nomeSocial: (dados.get('nomeSocial') || '').trim(),
       loja: dados.get('loja'),
       cargo: dados.get('cargo'),
       sexo: dados.get('sexo'),
@@ -373,8 +375,8 @@ function formFuncionario(f, inicial) {
 }
 
 function formDesligar(f) {
-  abrirModal(`Desligar ${f.nome}`, `
-    <p>${esc(f.nome)} sai da escala a partir do dia seguinte à data de saída, mas continua no histórico.</p>
+  abrirModal(`Desligar ${nomeDe(f)}`, `
+    <p>${esc(nomeDe(f))} sai da escala a partir do dia seguinte à data de saída, mas continua no histórico.</p>
     <label class="campo"><span>Data de saída *</span><input type="date" name="saida" required value="${hoje()}"></label>
   `, dados => {
     f.situacao = 'Desligado';
@@ -395,7 +397,7 @@ function telaFolgas() {
   if (equipe.some(f => f.folgas.includes('dom'))) dias.push('dom');
   const colunas = dias.map(d => {
     // Quem está de licença o mês todo não aparece nas folgas fixas
-    const nomes = equipe.filter(f => f.folgas.includes(d) && domingos.some(x => !afastadoEm(f, x) && !feriasEm(f.id, x))).map(f => `<li title="${esc(f.nome)}">${esc(nomeCurto(f.nome))}</li>`).join('');
+    const nomes = equipe.filter(f => f.folgas.includes(d) && domingos.some(x => !afastadoEm(f, x) && !feriasEm(f.id, x))).map(f => `<li title="${esc(nomeDe(f))}">${esc(nomeCurto(nomeDe(f)))}</li>`).join('');
     const fds = d === 'sex' || d === 'sab' || d === 'dom';
     const vazio = fds ? '<p class="todos">Todos trabalham</p>' : '<p class="ninguem">—</p>';
     return `<div class="dia-col${fds ? ' fds' : ''}"><h3>${SEMANA_CURTA[SEMANA.indexOf(d)]}</h3>${nomes ? `<ul>${nomes}</ul>` : vazio}</div>`;
@@ -466,7 +468,7 @@ function gradeDeDomingos(loja, equipe, domingos, quadro) {
       const proximo = { trabalha: 'dar folga', folga: 'marcar como freelancer', free: 'voltar para trabalha (CLT)' }[tipo];
       const rotulo = { trabalha: 'Trabalha', folga: 'Folga', free: 'Free' }[tipo];
       return `<td class="cel-dom"><button class="quad quad-${tipo}" data-acao="troca-domingo" data-dia="${d}" data-id="${f.id}"
-        title="${esc(f.nome)} · ${brCurta(d)}: clique para ${proximo}">${rotulo}</button></td>`;
+        title="${esc(nomeDe(f))} · ${brCurta(d)}: clique para ${proximo}">${rotulo}</button></td>`;
     }
     const rotulo = { 'férias': 'Férias', afastamento: 'Licença', 'folga fixa': 'Folga fixa' }[st.motivo] || st.motivo;
     return `<td class="cel-dom"><span class="quad quad-fixo" title="${esc(st.motivo === 'afastamento' ? textoAfastamento(f) : st.motivo)}">${rotulo}</span></td>`;
@@ -474,7 +476,7 @@ function gradeDeDomingos(loja, equipe, domingos, quadro) {
   const linha = f => {
     const folgas = domingos.filter(d => folgaDomingo(f.loja, d, f.id) && statusDia(f, d)).length;
     const regra = f.sexo === 'M' ? 'mulher' : f.alternaDomingos ? 'homem · alterna' : 'homem';
-    return `<tr><th class="col-nome" title="${esc(f.nome)}">${esc(nomeCurto(f.nome))} <small>${regra}</small></th>
+    return `<tr><th class="col-nome" title="${esc(nomeDe(f))}">${esc(nomeCurto(nomeDe(f)))} <small>${regra}</small></th>
       ${domingos.map(d => celula(f, d)).join('')}
       <td class="col-total">${folgas}</td></tr>`;
   };
@@ -509,7 +511,7 @@ function caixaAfastados(loja, dias) {
   });
   if (!itens.length) return '';
   return `<div class="afastados"><h3>Fora da escala: férias, licença e afastamento</h3><div class="afastados-lista">
-    ${itens.map(x => `<div class="afastado"><b title="${esc(x.f.nome)}">${esc(nomeCurto(x.f.nome))}</b><span>${esc(x.motivo)}</span>
+    ${itens.map(x => `<div class="afastado"><b title="${esc(nomeDe(x.f))}">${esc(nomeCurto(nomeDe(x.f)))}</b><span>${esc(x.motivo)}</span>
       <small>${esc(x.quando)}</small></div>`).join('')}</div></div>`;
 }
 
@@ -532,11 +534,11 @@ function pdfRodape(loja, mes) {
 
 // Nome do quadro: primeiro nome; se repetir na loja, primeiro e segundo
 function nomeQuadro(f, equipe) {
-  const primeiro = f.nome.trim().split(/\s+/)[0];
+  const primeiro = nomeDe(f).trim().split(/\s+/)[0];
   // Nomes compostos comuns ficam com o segundo nome: Maria Julia, Ana Carolina, José Anderson
   const composto = ['maria', 'ana', 'jose', 'joao'].includes(semAcento(primeiro));
-  const repete = equipe.some(x => x !== f && x.nome.trim().split(/\s+/)[0] === primeiro);
-  return composto || repete ? nomeCurto(f.nome) : primeiro;
+  const repete = equipe.some(x => x !== f && nomeDe(x).trim().split(/\s+/)[0] === primeiro);
+  return composto || repete ? nomeCurto(nomeDe(f)) : primeiro;
 }
 
 function pdfFolgas(loja, equipe, domingos) {
@@ -617,7 +619,7 @@ function statusFechamento(r) {
 
 function linhaFolgam(r) {
   if (!r.folgam.length) return '—';
-  return `<ul class="lista-nomes">${r.folgam.map(x => `<li title="${esc(x.f.nome)}">${esc(nomeCurto(x.f.nome))} <small>${x.motivo}</small></li>`).join('')}</ul>`;
+  return `<ul class="lista-nomes">${r.folgam.map(x => `<li title="${esc(nomeDe(x.f))}">${esc(nomeCurto(nomeDe(x.f)))} <small>${x.motivo}</small></li>`).join('')}</ul>`;
 }
 
 // Um nome embaixo do outro: "Guilherme Crispim  montador"
@@ -712,7 +714,7 @@ function escalaPorDia() {
         <div><h4>Salão</h4>${nomesEscalados(r.salao)}</div>
         <div><h4>Folgam</h4>${linhaFolgam(r)}</div>
       </div>
-      ${r.afastados.length ? `<p class="nota"><b>Afastados:</b> ${r.afastados.map(f => `${esc(nomeCurto(f.nome))} <small>(${esc(textoAfastamento(f))})</small>`).join(', ')}</p>` : ''}
+      ${r.afastados.length ? `<p class="nota"><b>Afastados:</b> ${r.afastados.map(f => `${esc(nomeCurto(nomeDe(f)))} <small>(${esc(textoAfastamento(f))})</small>`).join(', ')}</p>` : ''}
       <p>${statusFechamento(r)}</p>
       ${r.definida && r.freelas.length ? botaoFreela(r) : ''}
     </div>`;
@@ -762,7 +764,7 @@ function telaFerias() {
     const { f, periodo, registro } = s;
     const ultimaParte = registro && registro.partes[registro.partes.length - 1];
     return `<tr class="${s.nivel === 'erro' ? 'linha-erro' : s.nivel === 'aviso' ? 'linha-aviso' : ''}">
-      <td data-label="Colaborador"><strong>${esc(f.nome)}</strong><br><small>${esc(f.loja)}${f.cargo ? ' · ' + esc(f.cargo) : ''}</small></td>
+      <td data-label="Colaborador"><strong>${esc(nomeDe(f))}</strong><br><small>${esc(f.loja)}${f.cargo ? ' · ' + esc(f.cargo) : ''}</small></td>
       <td data-label="Início no trabalho">${br(f.inicio) || etiqueta('Cadastrar', 'cinza')}</td>
       <td data-label="Período aquisitivo">${periodo ? `${br(periodo.inicio)} a ${br(periodo.fim)}` : '—'}</td>
       <td data-label="Data limite"><strong>${periodo ? br(periodo.limite) : '—'}</strong>
@@ -803,7 +805,7 @@ function opcoesPeriodo(f, sel) {
 
 function formFerias(reg, funcId) {
   const novo = !reg;
-  const ativos = DB.funcionarios.filter(f => f.situacao !== 'Desligado').sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const ativos = DB.funcionarios.filter(f => f.situacao !== 'Desligado').sort((a, b) => nomeDe(a).localeCompare(nomeDe(b), 'pt-BR'));
   let f = funcionario(reg ? reg.funcId : funcId);
   let periodoSel = reg ? reg.periodoInicio : '';
   if (!reg && f) {
@@ -817,9 +819,9 @@ function formFerias(reg, funcId) {
         <input type="date" name="ini${i}" value="${p.inicio}" ${i === 0 ? 'required' : ''}></label>
       <label class="campo"><span>fim${i === 0 ? ' *' : ''}</span><input type="date" name="fim${i}" value="${p.fim}" ${i === 0 ? 'required' : ''}></label></div>`;
   };
-  abrirModal(novo ? 'Marcar férias' : `Férias de ${f ? f.nome : ''}`, `
+  abrirModal(novo ? 'Marcar férias' : `Férias de ${f ? nomeDe(f) : ''}`, `
     <label class="campo campo-largo"><span>Colaborador *</span>
-      <select name="funcId" required>${opcoes(ativos.map(x => [x.id, `${x.nome} — ${x.loja}`]), f ? f.id : '', 'Escolha...')}</select></label>
+      <select name="funcId" required>${opcoes(ativos.map(x => [x.id, `${nomeDe(x)} — ${x.loja}`]), f ? f.id : '', 'Escolha...')}</select></label>
     <label class="campo campo-largo"><span>Período aquisitivo</span>
       <select name="periodo">${opcoesPeriodo(f, periodoSel)}</select></label>
     <p class="nota">Pode dividir em até 3 partes. A volta é o dia seguinte ao fim.</p>
@@ -920,7 +922,7 @@ function telaPonto() {
         ${dias.map(d => `<th class="${diaSemana(d) === 0 ? 'pt-dom' : ''}">${SEMANA_CURTA[diaSemana(d)]}<br>${d.slice(8)}</th>`).join('')}
         <th>Atrasos</th><th>Horas</th><th>Hora extra</th></tr></thead>
       <tbody>${rel.map(r => `<tr>
-        <td class="pt-nome" title="${esc(r.f.nome)}"><strong>${esc(nomeCurto(r.f.nome))}</strong><small>${r.f.entrada ? `${r.f.entrada}${r.f.horaSaida ? ' às ' + r.f.horaSaida : ''}` : 'sem horário'}</small></td>
+        <td class="pt-nome" title="${esc(nomeDe(r.f))}"><strong>${esc(nomeCurto(nomeDe(r.f)))}</strong><small>${r.f.entrada ? `${r.f.entrada}${r.f.horaSaida ? ' às ' + r.f.horaSaida : ''}` : 'sem horário'}</small></td>
         ${dias.map(d => celulaPonto(r.dias[d])).join('')}
         <td class="pt-total">${r.amarelo || r.vermelho ? `<span class="texto-aviso">${r.amarelo}</span> · <span class="texto-erro">${r.vermelho}</span>` : '<span class="texto-ok">0</span>'}</td>
         <td class="pt-total">${horas(r.trabalhado)}</td>
@@ -937,7 +939,7 @@ function telaPonto() {
       <thead><tr><th>Funcionário</th>${ordem.map(dow => `<th>${SEMANA_CURTA[dow]}</th>`).join('')}<th>Total</th></tr></thead>
       <tbody>${comExtra.map(r => {
         const maior = Math.max(...r.extraSemana);
-        return `<tr><td data-label="Funcionário" title="${esc(r.f.nome)}"><strong>${esc(nomeCurto(r.f.nome))}</strong></td>
+        return `<tr><td data-label="Funcionário" title="${esc(nomeDe(r.f))}"><strong>${esc(nomeCurto(nomeDe(r.f)))}</strong></td>
           ${ordem.map(dow => {
             const v = r.extraSemana[dow];
             return `<td data-label="${SEMANA_CURTA[dow]}" class="${v ? (v === maior ? 'pt-pico' : 'pt-extra') : ''}">${v ? horas(v) : '—'}</td>`;
@@ -965,7 +967,7 @@ function telaPonto() {
     ${!temBatidas ? `<div class="avisos"><ul><li class="av-aviso">Ainda não há batidas de ${esc(loja)} neste período.
       O ponto chega sozinho todo dia de manhã; para buscar agora, clique em <b>Atualizar do ponto</b>.</li></ul></div>` : ''}
     ${semHorario.length ? `<div class="avisos"><ul><li class="av-aviso">Sem horário de entrada no cadastro (fica sem cor):
-      ${semHorario.map(r => esc(r.f.nome)).join(', ')}.</li></ul></div>` : ''}
+      ${semHorario.map(r => esc(nomeDe(r.f))).join(', ')}.</li></ul></div>` : ''}
     <div class="resumo resumo-ponto">
       <div class="resumo-num"><strong class="texto-ok">${soma('verde')}</strong><span>chegadas no horário</span></div>
       <div class="resumo-num"><strong class="texto-aviso">${soma('amarelo')}</strong><span>atrasos (até ${amarelo} min)</span></div>
