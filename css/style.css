@@ -1,22 +1,25 @@
-/* Mesmo sistema visual do app de gestão Cachorrão HD (Mini Dog) */
+/* Cores do Cachorrão: vermelho, amarelo, azul-marinho e creme (as mesmas dos PDFs) */
 :root {
-  --bg-app: #f1f5f9;
+  --bg-app: #fdf6ee;
   --bg-sidebar: #fff;
   --bg-card: #fff;
-  --bg-column: #f8fafc;
-  --text-primary: #1e293b;
-  --text-secondary: #64748b;
-  --text-muted: #94a3b8;
-  --border-color: #e2e8f0;
-  --border-subtle: #f1f5f9;
-  --red-primary: #dc2626;
-  --red-subtle: #fef2f2;
+  --bg-column: #fff8f0;
+  --text-primary: #1f2a44;
+  --text-secondary: #5b6478;
+  --text-muted: #8a8f9c;
+  --border-color: #eadfd3;
+  --border-subtle: #f6ede3;
+  --red-primary: #e81e30;
+  --amarelo: #f2a93b;
+  --amarelo-subtle: #fef3e0;
+  --marinho: #1f3a78;
+  --red-subtle: #fde4e6;
   --amber: #b45309;
   --amber-subtle: #fffbeb;
   --green: #15803d;
   --green-subtle: #f0fdf4;
-  --blue: #1d4ed8;
-  --blue-subtle: #eff6ff;
+  --blue: #1f3a78;
+  --blue-subtle: #e6ebf4;
   --pink-subtle: #fdf2f8;
   --sombra: 0 1px 2px rgba(16, 24, 40, .04);
   --sombra-pop: 0 10px 30px rgba(16, 24, 40, .14);
@@ -24,7 +27,8 @@
 }
 .dark {
   color-scheme: dark;
-  --bg-app: #0b1121;
+  --bg-app: #0e1424;
+  --marinho: #9fb4e6;
   --bg-sidebar: #111827;
   --bg-card: #1e293b;
   --bg-column: #162032;
@@ -695,3 +699,49 @@ details.avisos[open] summary { margin-bottom: 6px; }
   .cartoes-lojas.uma-loja .cartao-loja { border: none; box-shadow: none; }
   .cartoes-lojas.uma-loja .esc-grupos li { font-size: 14px; }
 }
+
+/* ---------- Cores do Cachorrão ---------- */
+
+/* Barra lateral vermelha com faixa amarela, como no topo dos PDFs */
+.lateral { background: var(--red-primary); border-right: 0; box-shadow: inset -4px 0 0 var(--amarelo); color: #fff; }
+.lateral .divisor { background: rgba(255, 255, 255, .22); }
+.lateral-logo { border-radius: 50%; box-shadow: 0 0 0 3px var(--amarelo), 0 2px 6px rgba(0, 0, 0, .18); }
+.lateral-nome { color: #fff; font-family: 'Poppins', sans-serif; font-weight: 700; letter-spacing: .12em; }
+.lateral .setor { color: #ffd9a0; }
+.lateral .item-menu { color: rgba(255, 255, 255, .9); }
+.lateral .item-menu:hover { background: rgba(255, 255, 255, .14); color: #fff; }
+.lateral .item-menu.ativo { background: #fff; color: var(--red-primary); box-shadow: inset 4px 0 0 var(--amarelo); }
+.lateral .rodape-texto { color: rgba(255, 255, 255, .8); }
+.lateral .tema { color: #fff; }
+.lateral .tema:hover { background: rgba(255, 255, 255, .16); }
+.lateral .nuvem-status, .lateral .nuvem-status.ok, .lateral .nuvem-status.aviso { color: #ffe3b3; }
+.lateral .nuvem-status.erro { color: #fff; font-weight: 700; }
+.dark .lateral { background: #8f1420; }
+.dark .lateral .item-menu.ativo { background: #fff; color: #8f1420; }
+
+/* Barra do celular vermelha */
+@media (max-width: 860px) {
+  .barra-celular { background: var(--red-primary); border-bottom: 4px solid var(--amarelo); color: #fff; }
+  .barra-celular .menu-btn { color: #fff; }
+  .logo-celular { border-radius: 50%; background: #fff; }
+  .dark .barra-celular { background: #8f1420; }
+}
+
+/* Títulos em azul-marinho com o traço vermelho dos PDFs */
+.cabeca h1 { font-family: 'Poppins', sans-serif; color: var(--marinho); position: relative; padding-bottom: 6px; }
+.cabeca h1::after { content: ''; position: absolute; left: 0; bottom: 0; width: 36px; height: 4px; border-radius: 2px; background: var(--red-primary); }
+.dark .cabeca h1 { color: var(--text-primary); }
+
+/* Cabeçalho das tabelas em azul-marinho, como nos relatórios */
+.tabela th { background: var(--marinho); color: #fff; border-bottom: 0; }
+.dark .tabela th { background: #1f3a78; color: #fff; }
+.tabela tbody tr:hover td { background: var(--amarelo-subtle); }
+.dark .tabela tbody tr:hover td { background: #f2a93b14; }
+
+/* Cartões com o filete vermelho em cima */
+.resumo > div, .contador, .card { border-top: 3px solid var(--red-primary); }
+
+/* Botão principal vermelho; o secundário ganha borda amarela ao passar o mouse */
+.btn-principal { box-shadow: 0 2px 0 #b8141f; }
+.btn-claro:hover { border-color: var(--amarelo); background: var(--amarelo-subtle); }
+.dark .btn-claro:hover { background: #f2a93b1f; }
