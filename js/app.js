@@ -978,7 +978,7 @@ function telaPonto() {
       <span><i class="pt-verde"></i> até ${verde} min</span>
       <span><i class="pt-amarelo"></i> ${verde + 1} a ${amarelo} min de atraso</span>
       <span><i class="pt-vermelho"></i> mais de ${amarelo} min</span>
-      <span><b class="pt-extra">+1h</b> hora extra (chegou mais de ${DB.pontoConfig.chegadaCedo} min antes, ou ficou depois da meia-noite / do horário de saída)</span>
+      <span><b class="pt-extra">+1h</b> hora extra (chegou mais de ${DB.pontoConfig.chegadaCedo} min antes, ou saiu mais de ${DB.pontoConfig.chegadaCedo} min depois do horário de saída)</span>
       <span>Em cada dia: entrada, saída e hora extra, um embaixo do outro</span>
     </div>
     ${rel.length ? grade : '<div class="vazio">Nenhum funcionário nesta loja.</div>'}
@@ -1050,7 +1050,7 @@ function telaAjustes() {
         <label class="btn btn-claro btn-mini">Importar arquivo do ponto (manual)<input type="file" accept=".json,.csv,.txt" data-arquivo="ponto" hidden></label>
         <label class="campo"><span>Hora extra: chegou mais de (min) antes</span><input type="number" min="0" max="120" value="${DB.pontoConfig.chegadaCedo}" data-ponto="chegadaCedo"></label>
       </div>
-      <p class="nota">Acima do amarelo fica vermelho. Hora extra é o que a pessoa trabalha depois da meia-noite (quem sai depois da meia-noite, como o motoboy às 00:30, só conta depois do horário de saída) mais o tempo que chegou antes da entrada, quando passa da tolerância.</p>
+      <p class="nota">Acima do amarelo fica vermelho. Hora extra é o que a pessoa trabalha depois do horário de saída dela (sem horário de saída cadastrado, conta depois da meia-noite) mais o tempo que chegou antes da entrada. Nos dois casos só conta quando passa da tolerância de chegada antecipada; passou, conta o tempo todo.</p>
     </div>
 
     <div class="painel">

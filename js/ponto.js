@@ -61,8 +61,8 @@ function pontoDia(f, data) {
     marcas = volta === undefined ? b.slice(1) : marcas.filter(m => m >= volta);
   } else if (marcas.length % 2 !== b.length % 2) marcas = b;
   const atraso = entrada === null || semEntrada ? null : Math.max(0, b[0] - entrada);
-  // Hora extra começa na meia-noite, ou no horário de saída se ele for depois (ex.: motoboy sai 00:30)
-  const limite = saida !== null && entrada !== null && saida < entrada ? saida + MEIA_NOITE : MEIA_NOITE;
+  // Hora extra começa no horário de saída da pessoa (sem horário cadastrado: meia-noite)
+  const limite = fimDoDia !== null ? fimDoDia : MEIA_NOITE;
   let trabalhado = 0, extraDepois = 0;
   for (let i = 0; i + 1 < marcas.length; i += 2) {
     trabalhado += marcas[i + 1] - marcas[i];
@@ -71,6 +71,8 @@ function pontoDia(f, data) {
   // Chegou mais cedo que a tolerância: todo o tempo antes da entrada conta como extra
   const cedo = entrada === null || semEntrada ? 0 : Math.max(0, entrada - b[0]);
   const extraAntes = cedo > DB.pontoConfig.chegadaCedo ? cedo : 0;
+  // Saiu depois do horário: a mesma tolerância da chegada (passou dela, conta o tempo todo)
+  if (extraDepois <= DB.pontoConfig.chegadaCedo) extraDepois = 0;
   return {
     batidas: b, pre, chegada: semEntrada ? null : b[0], atraso, cor: atraso === null ? '' : corAtraso(atraso),
     trabalhado, extra: extraAntes + extraDepois, extraAntes, extraDepois,

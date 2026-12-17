@@ -3,7 +3,7 @@
 // e manda como documento no WhatsApp pela uazapi.
 //
 // Mesmas regras do ponto no site (js/ponto.js): atraso = chegada depois da tolerância verde;
-// hora extra = chegou antes da tolerância "chegadaCedo" + o que passou da meia-noite / do horário de saída.
+// hora extra = chegou antes da tolerância "chegadaCedo" + saiu depois do horário de saída (mesma tolerância; sem horário, meia-noite).
 // O intervalo pré-assinalado (marcação "P") não é batida; dia sem entrada e dia de folga não contam como atraso.
 
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'npm:pdf-lib@1.17.1';
@@ -52,9 +52,10 @@ function resultadoDia(f: any, b: number[], pre: number[], cfg: any) {
     marcas = volta === undefined ? b.slice(1) : marcas.filter(m => m >= volta);
   } else if (marcas.length % 2 !== b.length % 2) marcas = b;
   const atraso = entrada === null || semEntrada ? null : Math.max(0, b[0] - entrada);
-  const limite = virada ? saida! + MEIA_NOITE : MEIA_NOITE;
+  const limite = fimDoDia !== null ? fimDoDia : MEIA_NOITE;
   let extraDepois = 0;
   for (let i = 0; i + 1 < marcas.length; i += 2) extraDepois += Math.max(0, marcas[i + 1] - Math.max(marcas[i], limite));
+  if (extraDepois <= cfg.chegadaCedo) extraDepois = 0;
   const cedo = entrada === null || semEntrada ? 0 : Math.max(0, entrada - b[0]);
   const antes = cedo > cfg.chegadaCedo ? cedo : 0;
   return { atraso, semEntrada, antes, depois: extraDepois, extra: antes + extraDepois };
@@ -264,7 +265,7 @@ async function pdfRelatorio(s: Semana) {
   tabela([{ t: 'Loja', w: 0.19 }, { t: '', w: 0.05 }, { t: 'Funcionário', w: 0.38 }, { t: 'Na entrada', w: 0.13, dir: true },
     { t: 'Na saída', w: 0.12, dir: true }, { t: 'Total', w: 0.13, dir: true }], linhasExtra);
   y += 6; nota('Na entrada = chegou mais de 10 min antes do horário (conta o tempo todo antes).');
-  y += 8; nota('Na saída = ficou depois da meia-noite (ou do horário de saída, se for depois da meia-noite).');
+  y += 8; nota('Na saída = saiu mais de 10 min depois do horário de saída (conta o tempo todo depois).');
 
   // Atrasos: quem atrasou 2 vezes ou mais
   secao('Atrasou mais de uma vez', 'quem atrasou só 1 vez fica de fora');
