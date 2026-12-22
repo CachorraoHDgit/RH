@@ -9,6 +9,7 @@
 //   sincronizar POST  busca o ponto de ontem (ou ?inicio=&fim=)    (segredo do servidor)
 //   enviar      POST  { ponto?, ficha? } vindos do computador do RH (segredo do servidor)
 //   relatorio   POST  PDF de hora extra e atrasos da semana passada no WhatsApp (?inicio=, ?previa=1) (segredo do servidor)
+//   mensagem    POST  { numero, texto } → texto no WhatsApp pela uazapi (segredo do servidor)
 //
 // O código de acesso, a chave do Ponto System e o segredo do servidor ficam na tabela "segredos",
 // que só esta função lê.
@@ -156,8 +157,19 @@ Deno.serve(async req => {
   const url = new URL(req.url);
   const acao = url.searchParams.get('acao');
   try {
-    if (acao === 'sincronizar' || acao === 'enviar' || acao === 'relatorio') {
+    if (acao === 'sincronizar' || acao === 'enviar' || acao === 'relatorio' || acao === 'mensagem') {
       if (req.headers.get('x-rh-servidor') !== (await segredo('servidor'))) return resposta({ erro: 'não autorizado' }, 401);
+      // Mensagem de texto no WhatsApp para um número (ex.: mandar o link do site para alguém)
+      if (acao === 'mensagem' && req.method === 'POST') {
+        const { numero, texto } = await req.json();
+        const [servidor, token] = await Promise.all([segredo('uazapi_url'), segredo('uazapi_token')]);
+        if (!servidor || !token) throw new Error('Falta cadastrar uazapi_url ou uazapi_token');
+        const r = await fetch(`${servidor.replace(/\/+$/, '')}/send/text`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', token },
+          body: JSON.stringify({ number: String(numero).replace(/\D/g, ''), text: texto }),
+        });
+        return resposta({ status: r.status, resposta: (await r.text()).slice(0, 300) }, r.ok ? 200 : 502);
+      }
       // Relatório da semana passada (ou ?inicio=segunda) em PDF no WhatsApp; ?previa=1 só gera o PDF e devolve o link
       if (acao === 'relatorio') {
         const hoje = iso(new Date(Date.now() - 3 * 3600000));
