@@ -175,7 +175,7 @@ Deno.serve(async req => {
         const hoje = iso(new Date(Date.now() - 3 * 3600000));
         const dow = new Date(hoje + 'T12:00Z').getUTCDay();
         const inicio = url.searchParams.get('inicio') || addDias(hoje, -((dow + 6) % 7) - 7);
-        return resposta(await relatorioSemanal(db, segredo, inicio, url.searchParams.get('previa') === '1'));
+        return resposta(await relatorioSemanal(db, segredo, inicio, url.searchParams.get('previa') === '1', url.searchParams.get('para') || ''));
       }
       if (acao === 'enviar') {
         const corpo = await req.json();

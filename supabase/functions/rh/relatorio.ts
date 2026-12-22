@@ -293,7 +293,8 @@ function legenda(s: Semana) {
 
 // Gera o PDF, guarda no Storage (pasta "relatorios") e manda o link como documento pela uazapi.
 // previa = só gera e devolve o link, sem mandar no WhatsApp.
-export async function relatorioSemanal(db: any, segredo: (n: string) => Promise<string | undefined>, inicio: string, previa: boolean) {
+// Vai para whatsapp_numero e para os números de whatsapp_extra (separados por vírgula); para = só esse número.
+export async function relatorioSemanal(db: any, segredo: (n: string) => Promise<string | undefined>, inicio: string, previa: boolean, para = '') {
   const s = await calcularSemana(db, inicio);
   const pdf = await pdfRelatorio(s);
   const nome = `Relatorio_RH_${brCurta(s.inicio).replace('/', '-')}_a_${brCurta(s.fim).replace('/', '-')}_${s.fim.slice(0, 4)}.pdf`;
@@ -303,13 +304,16 @@ export async function relatorioSemanal(db: any, segredo: (n: string) => Promise<
   const { data: link, error } = await db.storage.from('relatorios').createSignedUrl(caminho, 7 * 86400);
   if (error) throw error;
   if (!previa) {
-    const [servidor, token, numero] = await Promise.all([segredo('uazapi_url'), segredo('uazapi_token'), segredo('whatsapp_numero')]);
+    const [servidor, token, numero, extra] = await Promise.all([segredo('uazapi_url'), segredo('uazapi_token'), segredo('whatsapp_numero'), segredo('whatsapp_extra')]);
     if (!servidor || !token || !numero) throw new Error('Falta cadastrar uazapi_url, uazapi_token ou whatsapp_numero');
-    const r = await fetch(`${servidor.replace(/\/+$/, '')}/send/media`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', token },
-      body: JSON.stringify({ number: numero, type: 'document', file: link.signedUrl, docName: nome, text: legenda(s) }),
-    });
-    if (!r.ok) throw new Error(`uazapi ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const numeros = para ? [para] : [numero, ...String(extra || '').split(',')];
+    for (const n of numeros.map(x => x.replace(/\D/g, '')).filter(Boolean)) {
+      const r = await fetch(`${servidor.replace(/\/+$/, '')}/send/media`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', token },
+        body: JSON.stringify({ number: n, type: 'document', file: link.signedUrl, docName: nome, text: legenda(s) }),
+      });
+      if (!r.ok) throw new Error(`uazapi ${r.status} (${n.slice(-4)}): ${(await r.text()).slice(0, 200)}`);
+    }
   }
   return { ok: true, arquivo: nome, link: link.signedUrl };
 }
