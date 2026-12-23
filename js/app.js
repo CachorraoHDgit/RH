@@ -1271,6 +1271,11 @@ document.addEventListener('change', e => {
   }
   const muda = el.dataset.muda;
   if (!muda || !el.value && muda !== 'filtro-loja' && muda !== 'filtro-situacao') return;
+  // Data sendo digitada: o navegador avisa a cada número; só atualiza ao sair do campo (ou Enter)
+  if (el.type === 'date' && document.activeElement === el && Date.now() - (el._tecla || 0) < 1500) {
+    el._pendente = true;
+    return;
+  }
   if (muda === 'loja') UI.loja = el.value;
   if (muda === 'mes') UI.mes = el.value;
   if (muda === 'dia') UI.dia = el.value;
@@ -1279,6 +1284,22 @@ document.addEventListener('change', e => {
   if (muda === 'filtro-loja') UI.filtroLoja = el.value;
   if (muda === 'filtro-situacao') UI.filtroSituacao = el.value;
   render();
+});
+
+// Campo de data: marca quando foi digitado e, ao sair dele (ou Enter), aplica a data
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if (el.type !== 'date' || !el.dataset.muda) return;
+  el._tecla = Date.now();
+  if (e.key === 'Enter' && el._pendente) { el._tecla = 0; el._pendente = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
+});
+document.addEventListener('focusout', e => {
+  const el = e.target;
+  if (el.type !== 'date' || !el._pendente) return;
+  el._pendente = false;
+  el._tecla = 0;
+  // Espera o foco sair de vez para o render não brigar com o clique em outro campo
+  setTimeout(() => el.isConnected && el.dispatchEvent(new Event('change', { bubbles: true })), 0);
 });
 
 document.addEventListener('input', e => {

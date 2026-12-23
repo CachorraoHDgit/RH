@@ -108,9 +108,9 @@ function relatorioPonto(loja, dias) {
 // Os dias recebidos substituem o que já havia gravado para eles.
 function gravarBatidas(lista) {
   const novos = {};
-  lista.forEach(({ funcId, data, min, pre }) => {
+  lista.forEach(({ funcId, data, min, pre, vazio }) => {
     const dia = (novos[funcId] = novos[funcId] || {})[data] = novos[funcId][data] || { b: [], pre: [] };
-    dia[pre ? 'pre' : 'b'].push(min);
+    if (!vazio) dia[pre ? 'pre' : 'b'].push(min);
   });
   DB.preAssinaladas = DB.preAssinaladas || {};
   const ordem = l => [...new Set(l)].sort((x, y) => x - y);
@@ -213,7 +213,14 @@ function lerJsonPonto(texto) {
   j.batidas.forEach(x => {
     const f = acharFuncionario(x.codigo, x.nome);
     if (!f) { naoAchados.add(x.nome); return; }
-    batidas.push({ funcId: f.id, data: x.data, min: x.min, pre: x.tipo === 'P' });
+    let { data, min } = x;
+    // Quem trabalha à noite e bate antes das 6h: é a saída da noite anterior que o Ponto System
+    // pôs no dia seguinte (senão vira "chegou 13h antes" no outro dia)
+    if (x.tipo !== 'P' && min < VIRADA_NOITE && (minutos(f.entrada) ?? 0) >= 12 * 60) {
+      batidas.push({ funcId: f.id, data, vazio: true }); // o dia original é regravado mesmo se ficar sem batida
+      data = addDias(data, -1); min += MEIA_NOITE;
+    }
+    batidas.push({ funcId: f.id, data, min, pre: x.tipo === 'P' });
   });
   const erros = naoAchados.size ? [`${naoAchados.size} pessoa(s) do ponto ainda sem cadastro no RH. Clique em "Cadastrar todos" na tela Funcionários.`] : [];
   return { batidas, erros };

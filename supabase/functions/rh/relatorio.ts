@@ -13,6 +13,7 @@ const LOJAS = ['Jardim Atlântico', 'Campeche', 'Itacorubi', 'Palhoça', 'Bigua�
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sab'];
 const SEMANA_LONGA = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
 const MEIA_NOITE = 1440;
+const VIRADA_NOITE = 6 * 60; // batida antes das 6h de quem trabalha à noite = saída da noite anterior
 const LOGO = 'https://rh-grupo-chd.vercel.app/img/logo.png';
 const FONTE = 'https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-';
 
@@ -107,11 +108,14 @@ function numerosDaSemana(estado: any, ponto: any, inicio: string): Semana {
   // Batidas da semana por funcionário e dia, separando o intervalo pré-assinalado
   const dias: Record<string, Record<string, { b: number[]; pre: number[] }>> = {};
   (ponto.batidas || []).forEach((x: any) => {
-    if (x.data < inicio || x.data > fim) return;
     const f = porCodigo.get(x.codigo) || porNome.get(chaveNome(x.nome || ''));
-    if (!f || !ativoEm(f, x.data)) return;
-    const d = ((dias[f.id] = dias[f.id] || {})[x.data] = dias[f.id][x.data] || { b: [], pre: [] });
-    d[x.tipo === 'P' ? 'pre' : 'b'].push(x.min);
+    if (!f) return;
+    let data = x.data, min = x.min;
+    // Quem trabalha à noite e bate antes das 6h: é a saída da noite anterior que o Ponto System pôs no dia seguinte
+    if (x.tipo !== 'P' && min < VIRADA_NOITE && (minutos(f.entrada) ?? 0) >= 12 * 60) { data = addDias(data, -1); min += MEIA_NOITE; }
+    if (data < inicio || data > fim || !ativoEm(f, data)) return;
+    const d = ((dias[f.id] = dias[f.id] || {})[data] = dias[f.id][data] || { b: [], pre: [] });
+    d[x.tipo === 'P' ? 'pre' : 'b'].push(min);
   });
 
   const lojas = LOJAS.map(loja => {
