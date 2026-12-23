@@ -62,17 +62,43 @@ function resultadoDia(f: any, b: number[], pre: number[], cfg: any) {
 }
 
 // extra = antes (chegou mais cedo, na entrada) + depois (ficou depois do horário, na saída)
-type Pessoa = { nome: string; loja: string; extra: number; antes: number; depois: number; atrasos: number[]; semEntrada: number };
-type Semana = { inicio: string; fim: string; lojas: { loja: string; top: Pessoa[]; atrasados: Pessoa[]; gente: Pessoa[] }[] };
+type Pessoa = { id: string; nome: string; loja: string; extra: number; antes: number; depois: number; atrasos: number[]; semEntrada: number };
+// Orientação para quem atrasou 2+ vezes: anteriores = atrasos nas 3 semanas antes (da mais recente para a mais antiga)
+type Orientacao = { g: Pessoa; anteriores: number[]; nivel: 'conversa' | 'verbal' | 'escrita'; texto: string };
+type Semana = { inicio: string; fim: string; lojas: { loja: string; top: Pessoa[]; atrasados: Pessoa[]; gente: Pessoa[] }[]; orientacoes: Orientacao[] };
 
-// Números da semana (inicio = segunda)
+// Sugestão de medida: olha esta semana e as 3 anteriores (só sugestão; quem decide é o RH)
+function orientar(g: Pessoa, anteriores: number[]): Orientacao {
+  const agora = g.atrasos.length;
+  const semanasRuins = anteriores.filter(n => n >= 2).length;
+  const totalAntes = soma(anteriores);
+  if (semanasRuins >= 2 || (agora >= 4 && semanasRuins >= 1))
+    return { g, anteriores, nivel: 'escrita', texto: 'Advertência por escrito. Reincidente: se já foi advertido por escrito, avaliar suspensão.' };
+  if (semanasRuins === 1 || agora >= 4)
+    return { g, anteriores, nivel: 'escrita', texto: agora >= 4 && !semanasRuins ? `Advertência por escrito: ${agora} atrasos numa semana só.` : 'Advertência por escrito: já tinha atrasado várias vezes antes.' };
+  if (totalAntes >= 1 || agora === 3)
+    return { g, anteriores, nivel: 'verbal', texto: 'Advertência verbal: avisar que a próxima vez será por escrito.' };
+  return { g, anteriores, nivel: 'conversa', texto: 'Conversar e orientar sobre o horário (primeira vez).' };
+}
+
+// Números da semana (inicio = segunda), com o histórico de atrasos das 3 semanas anteriores
 async function calcularSemana(db: any, inicio: string): Promise<Semana> {
-  const fim = addDias(inicio, 6);
   const [{ data: e }, { data: p }] = await Promise.all([
     db.from('estado').select('dados').eq('id', 'rh').maybeSingle(),
     db.from('ponto').select('dados').eq('id', 'ultimo').maybeSingle(),
   ]);
   const estado = e?.dados || {}, ponto = p?.dados || {};
+  const s = numerosDaSemana(estado, ponto, inicio);
+  const antes = [1, 2, 3].map(k => numerosDaSemana(estado, ponto, addDias(inicio, -7 * k)));
+  const atrasosEm = (sem: Semana, id: string) => sem.lojas.flatMap(l => l.gente).find(x => x.id === id)?.atrasos.length || 0;
+  const peso = { escrita: 0, verbal: 1, conversa: 2 };
+  s.orientacoes = s.lojas.flatMap(l => l.atrasados).map(g => orientar(g, antes.map(a => atrasosEm(a, g.id))))
+    .sort((a, b) => peso[a.nivel] - peso[b.nivel] || b.g.atrasos.length - a.g.atrasos.length || soma(b.anteriores) - soma(a.anteriores));
+  return s;
+}
+
+function numerosDaSemana(estado: any, ponto: any, inicio: string): Semana {
+  const fim = addDias(inicio, 6);
   const cfg = { verde: 5, amarelo: 15, chegadaCedo: 10, ...(estado.pontoConfig || {}) };
   const funcs: any[] = estado.funcionarios || [];
   const porCodigo = new Map(funcs.filter(f => f.codigoPonto).map(f => [f.codigoPonto, f]));
@@ -90,7 +116,7 @@ async function calcularSemana(db: any, inicio: string): Promise<Semana> {
 
   const lojas = LOJAS.map(loja => {
     const gente: Pessoa[] = funcs.filter(f => f.loja === loja && dias[f.id]).map(f => {
-      const r: Pessoa = { nome: String(f.nomeSocial || "").trim() || f.nome, loja, extra: 0, antes: 0, depois: 0, atrasos: [], semEntrada: 0 };
+      const r: Pessoa = { id: f.id, nome: String(f.nomeSocial || "").trim() || f.nome, loja, extra: 0, antes: 0, depois: 0, atrasos: [], semEntrada: 0 };
       Object.entries(dias[f.id]).forEach(([data, { b, pre }]) => {
         if (!b.length) return;
         const d = resultadoDia(f, ordem(b), ordem(pre), cfg);
@@ -111,7 +137,7 @@ async function calcularSemana(db: any, inicio: string): Promise<Semana> {
       .sort((a, b) => b.atrasos.length - a.atrasos.length || soma(b.atrasos) - soma(a.atrasos));
     return { loja, top, atrasados, gente };
   }).filter(l => l.gente.length);
-  return { inicio, fim, lojas };
+  return { inicio, fim, lojas, orientacoes: [] };
 }
 
 // ---------- PDF ----------
@@ -278,6 +304,28 @@ async function pdfRelatorio(s: Semana) {
     { t: 'Atraso total', w: 0.13, dir: true }, { t: 'Maior atraso', w: 0.13, dir: true }], linhasAtraso);
   nota('Atraso = chegou mais de 5 min depois do horário. Dia de folga e dia sem entrada batida não contam.');
 
+  // Orientação: o que fazer com quem atrasou 2+ vezes, olhando também as 3 semanas anteriores
+  if (s.orientacoes.length) {
+    secao('Orientação: advertências', 'esta semana e as 3 anteriores');
+    const corNivel = { escrita: COR.vermelho, verbal: COR.amarelo, conversa: COR.azul };
+    const titulo = { escrita: 'ADVERTÊNCIA POR ESCRITO', verbal: 'ADVERTÊNCIA VERBAL', conversa: 'CONVERSAR' };
+    s.orientacoes.forEach(o => {
+      espaco(46);
+      const W = A4.w - 2 * M, h = 42;
+      pg.drawRectangle({ x: M, y: y - h + 10, width: W, height: h, color: COR.branco, borderColor: COR.linha, borderWidth: 0.6 });
+      pg.drawRectangle({ x: M, y: y - h + 10, width: 3.5, height: h, color: corNivel[o.nivel] });
+      const tag = titulo[o.nivel], tw = largura(tag, 7, F.neg) + 12;
+      pg.drawRectangle({ x: M + W - tw - 8, y: y - 7, width: tw, height: 13, color: corNivel[o.nivel] });
+      texto(tag, M + W - tw - 2, y - 3, 7, F.neg, COR.branco);
+      texto(caber(`${o.g.nome} · ${o.g.loja}`, W - tw - 34, 9, F.neg), M + 12, y - 3, 9, F.neg, COR.azul);
+      const hist = o.anteriores.map((n, i) => `${brCurta(addDias(s.inicio, -7 * (i + 1)))}: ${n}x`).join('   ');
+      texto(caber(`Atrasos nesta semana: ${o.g.atrasos.length}x (${horas(soma(o.g.atrasos))})   ·   Semanas anteriores — ${hist}`, W - 24, 7.8, F.med), M + 12, y - 15, 7.8, F.med, COR.texto);
+      texto(caber(o.texto, W - 24, 8, F.reg), M + 12, y - 26, 8, F.reg, COR.texto);
+      y -= h + 6;
+    });
+    nota('Sugestão do sistema pelo histórico de atrasos; a decisão é do RH. Ordem: conversa, verbal, por escrito, suspensão.');
+  }
+
   rodapes();
   return await doc.save();
 }
@@ -288,7 +336,8 @@ async function pdfRelatorio(s: Semana) {
 function legenda(s: Semana) {
   const todos = s.lojas.flatMap(l => l.gente);
   return `*Relatório semanal de RH · ${brCurta(s.inicio)} a ${brCurta(s.fim)}*\n` +
-    `Hora extra da rede: ${horas(soma(todos.map(g => g.extra)))} · ${todos.filter(g => g.atrasos.length > 1).length} pessoas atrasaram 2+ vezes.`;
+    `Hora extra da rede: ${horas(soma(todos.map(g => g.extra)))} · ${todos.filter(g => g.atrasos.length > 1).length} pessoas atrasaram 2+ vezes.` +
+    (s.orientacoes.some(o => o.nivel === 'escrita') ? `\n${s.orientacoes.filter(o => o.nivel === 'escrita').length} com sugestão de advertência por escrito (ver no fim do PDF).` : '');
 }
 
 // Gera o PDF, guarda no Storage (pasta "relatorios") e manda o link como documento pela uazapi.
@@ -306,7 +355,8 @@ export async function relatorioSemanal(db: any, segredo: (n: string) => Promise<
   if (!previa) {
     const [servidor, token, numero, extra] = await Promise.all([segredo('uazapi_url'), segredo('uazapi_token'), segredo('whatsapp_numero'), segredo('whatsapp_extra')]);
     if (!servidor || !token || !numero) throw new Error('Falta cadastrar uazapi_url, uazapi_token ou whatsapp_numero');
-    const numeros = para ? [para] : [numero, ...String(extra || '').split(',')];
+    // para = 'principal' → só whatsapp_numero; outro número → só ele; vazio → todos
+    const numeros = para === 'principal' ? [numero] : para ? [para] : [numero, ...String(extra || '').split(',')];
     for (const n of numeros.map(x => x.replace(/\D/g, '')).filter(Boolean)) {
       const r = await fetch(`${servidor.replace(/\/+$/, '')}/send/media`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', token },
